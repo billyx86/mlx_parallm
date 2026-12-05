@@ -73,9 +73,7 @@ class QuantizedSwitchLinear(nn.Module):
 
 
 class SwitchLinear(nn.Module):
-    def __init__(
-        self, input_dims: int, output_dims: int, num_experts: int, bias: bool = True
-    ):
+    def __init__(self, input_dims: int, output_dims: int, num_experts: int, bias: bool = True):
         super().__init__()
         scale = math.sqrt(1 / input_dims)
         self.weight = mx.random.uniform(
@@ -107,9 +105,7 @@ class SwitchLinear(nn.Module):
 
     def to_quantized(self, group_size: int = 64, bits: int = 4) -> "QuantizedSwitchLinear":
         num_experts, output_dims, input_dims = self.weight.shape
-        ql = QuantizedSwitchLinear(
-            input_dims, output_dims, num_experts, False, group_size, bits
-        )
+        ql = QuantizedSwitchLinear(input_dims, output_dims, num_experts, False, group_size, bits)
         ql.weight, ql.scales, ql.biases = mx.quantize(self.weight, group_size, bits)
         if "bias" in self:
             ql.bias = self.bias

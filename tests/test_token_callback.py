@@ -17,6 +17,7 @@ import mlx_parallm.utils as U
 
 # --- Fake tokenizer ---------------------------------------------------------
 
+
 class FakeUnderlyingTokenizer:
     padding_side = "right"
 
@@ -50,6 +51,7 @@ class FakeTokenizer:
 #   step 2: prompt0 -> token 3, prompt1 -> token 4
 #   step 3: prompt0 -> token 0 (EOS), prompt1 -> token 5
 
+
 def _fake_generate_step(prompts, model, **kwargs):
     yield mx.array([[1], [2]]), mx.array([[0.5], [0.5]])
     yield mx.array([[3], [4]]), mx.array([[0.5], [0.5]])
@@ -59,14 +61,16 @@ def _fake_generate_step(prompts, model, **kwargs):
 def _run_batch(monkeypatch, token_callback=None):
     monkeypatch.setattr(U, "generate_step", _fake_generate_step)
     tok = FakeTokenizer()
-    steps = list(U.batch_generate(
-        model=None,
-        tokenizer=tok,
-        prompts=["a", "b"],
-        max_tokens=3,
-        format_prompts=False,
-        token_callback=token_callback,
-    ))
+    steps = list(
+        U.batch_generate(
+            model=None,
+            tokenizer=tok,
+            prompts=["a", "b"],
+            max_tokens=3,
+            format_prompts=False,
+            token_callback=token_callback,
+        )
+    )
     return steps
 
 
