@@ -1,6 +1,12 @@
 CHANGELOG
 =========
 
+[Unreleased]
+------------
+- Added CI lint gate (`ruff==0.17.6` and `black==26.10.1`) on `ubuntu-latest` with pinned ruff rules (`E4, E7, E9, F, B`) (#14)
+- Resolved all existing ruff findings (mutable defaults, one-liners, unused imports, ambiguous loop variable, exception chaining, narrow test exception) and formatted the codebase with `black`
+- Added behavioral tests covering every module under `mlx_parallm/models/` (`gemma`, `llama`, `mixtral`, `phi3`, `su_rope`, `switch_layers`, and `base`) (#13)
+
 0.2.0 - 2026-08-10
 -----------------
 Revived and modernised.
