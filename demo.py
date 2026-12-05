@@ -1,11 +1,7 @@
-import mlx_parallm
-import importlib
-importlib.reload(mlx_parallm)
-
-from mlx_parallm.utils import load, generate, batch_generate
-import string
 import random
-import sys
+import string
+
+from mlx_parallm.utils import batch_generate, load
 
 # --- Configuration ---
 MODEL_NAME = "google/gemma-1.1-2b-it"

@@ -1,4 +1,3 @@
-import math
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Union
 
@@ -198,8 +197,8 @@ class Model(nn.Module):
     def sanitize(self, weights: Dict[str, mx.array]) -> Dict[str, mx.array]:
         if "model.layers.0.block_sparse_moe.experts.0.w1.weight" not in weights:
             return weights
-        for l in range(self.args.num_hidden_layers):
-            prefix = f"model.layers.{l}"
+        for layer_idx in range(self.args.num_hidden_layers):
+            prefix = f"model.layers.{layer_idx}"
             for n, m in [("w1", "gate_proj"), ("w2", "down_proj"), ("w3", "up_proj")]:
                 for k in ["weight", "scales", "biases"]:
                     if f"{prefix}.block_sparse_moe.experts.0.{n}.{k}" in weights:

@@ -528,9 +528,11 @@ def generate(
     final_text = "".join(response_pieces)
 
     if verbose:
-        if formatter is None: print() # Newline
+        if formatter is None:
+            print()  # Newline
         print("\n" + "=" * 10)
-        if segment_count == 0: print("No tokens generated.")
+        if segment_count == 0:
+            print("No tokens generated.")
         else:
             gen_tps = segment_count / gen_time if gen_time > 0 else 0
             print(f"Generation time: {gen_time:.3f} s")
@@ -556,19 +558,24 @@ def load_config(model_path: Path) -> Dict[str, Any]:
 def load_model(
     model_path: Path,
     lazy: bool = False,
-    model_config_overrides: Dict[str, Any] = {},
+    model_config_overrides: Optional[Dict[str, Any]] = None,
 ) -> nn.Module:
     """Load and initialize the MLX model from a local path."""
+    if model_config_overrides is None:
+        model_config_overrides = {}
     config = load_config(model_path)
     config.update(model_config_overrides)
 
     weight_files = glob.glob(str(model_path / "model*.safetensors"))
-    if not weight_files: weight_files = glob.glob(str(model_path / "weight*.safetensors"))
+    if not weight_files:
+        weight_files = glob.glob(str(model_path / "weight*.safetensors"))
     if not weight_files:
         single_model_file = model_path / "model.safetensors"
         single_weights_file = model_path / "weights.safetensors"
-        if single_model_file.is_file(): weight_files = [str(single_model_file)]
-        elif single_weights_file.is_file(): weight_files = [str(single_weights_file)]
+        if single_model_file.is_file():
+            weight_files = [str(single_model_file)]
+        elif single_weights_file.is_file():
+            weight_files = [str(single_weights_file)]
         else:
             index_file = model_path / "model.safetensors.index.json"
             if index_file.is_file():
@@ -594,7 +601,8 @@ def load_model(
         logging.error(f"Error initializing model {model_class.__name__}: {e}")
         raise ValueError("Failed to initialize model from config") from e
 
-    if hasattr(model, "sanitize"): weights = model.sanitize(weights)
+    if hasattr(model, "sanitize"):
+        weights = model.sanitize(weights)
 
     if (quantization := config.get("quantization", None)) is not None:
         logging.info(f"Applying quantization config: {quantization}")
@@ -625,7 +633,7 @@ def load_model(
 
 def load(
     path_or_hf_repo: str,
-    model_config_overrides: Dict[str, Any] = {},
+    model_config_overrides: Optional[Dict[str, Any]] = None,
     adapter_path: Optional[str] = None,
     lazy: bool = False,
 ) -> Tuple[nn.Module, TokenizerWrapper]:
@@ -692,14 +700,15 @@ def make_shards(weights: Dict[str, mx.array], max_file_size_gb: int = MAX_FILE_S
             current_shard, current_size = {}, 0
         current_shard[k] = v
         current_size += v_size
-    if current_shard: shards.append(current_shard)
-    if len(shards) > 1: logging.info(f"Split weights into {len(shards)} shards.")
+    if current_shard:
+        shards.append(current_shard)
+    if len(shards) > 1:
+        logging.info(f"Split weights into {len(shards)} shards.")
     return shards
 
 
 def upload_to_hub(path: str, upload_repo: str, hf_path: Optional[str] = None) -> None:
     """Uploads model files from local path to Hugging Face Hub."""
-    import os
     from huggingface_hub import ModelCard, logging as hf_logging
 
     local_path = Path(path)
@@ -708,22 +717,25 @@ def upload_to_hub(path: str, upload_repo: str, hf_path: Optional[str] = None) ->
 
     readme_path = local_path / "README.md"
     if hf_path and not readme_path.exists():
-         logging.info("Generating basic README.md for Hub.")
-         try: card = ModelCard.load(hf_path)
-         except Exception:
-             logging.warning(f"Could not load card from '{hf_path}'. Creating generic card.")
-             # card_data is typed as ModelCardData in hf-hub stubs; a plain
-             # dict is accepted at runtime.
-             card = ModelCard.from_template(
-                 card_data={"library_name": "mlx", "tags": ["mlx"]},  # type: ignore[arg-type]
-                 model_id=upload_repo,
-             )
-         card.data.tags = list(set((card.data.tags or []) + ["mlx"]))
+        logging.info("Generating basic README.md for Hub.")
+        try:
+            card = ModelCard.load(hf_path)
+        except Exception:
+            logging.warning(f"Could not load card from '{hf_path}'. Creating generic card.")
+            # card_data is typed as ModelCardData in hf-hub stubs; a plain
+            # dict is accepted at runtime.
+            card = ModelCard.from_template(
+                card_data={"library_name": "mlx", "tags": ["mlx"]},  # type: ignore[arg-type]
+                model_id=upload_repo,
+            )
+        card.data.tags = list(set((card.data.tags or []) + ["mlx"]))
 
-         try: from mlx_lm import __version__ as mlx_lm_version
-         except ImportError: mlx_lm_version = "[unknown]"
+        try:
+            from mlx_lm import __version__ as mlx_lm_version
+        except ImportError:
+            mlx_lm_version = "[unknown]"
 
-         card_content = dedent(f"""
+        card_content = dedent(f"""
              ---
              library_name: mlx
              tags: [- mlx]
@@ -738,9 +750,11 @@ def upload_to_hub(path: str, upload_repo: str, hf_path: Optional[str] = None) ->
              model, tokenizer = load("{upload_repo}")
              response = generate(model, tokenizer, prompt="hello", verbose=True)
              ```""")
-         card.text = card_content + ("\n" + card.text if hasattr(card, 'text') and card.text else "")
-         try: card.save(readme_path)
-         except Exception as e: logging.warning(f"Could not save generated README.md: {e}")
+        card.text = card_content + ("\n" + card.text if hasattr(card, 'text') and card.text else "")
+        try:
+            card.save(readme_path)
+        except Exception as e:
+            logging.warning(f"Could not save generated README.md: {e}")
 
     hf_logging.set_verbosity_info()
     api = HfApi()
@@ -781,23 +795,29 @@ def save_weights(
         shard_path = save_path / shard_name
         try:
             mx.save_safetensors(str(shard_path), shard_weights, metadata={"format": "mlx"})
-            for w_name in shard_weights: index_data["weight_map"][w_name] = shard_name
+            for w_name in shard_weights:
+                index_data["weight_map"][w_name] = shard_name
         except Exception as e:
             logging.error(f"Error saving shard {shard_name}: {e}")
             raise RuntimeError(f"Failed to save shard {shard_name}") from e
-        if donate_weights: shard_weights.clear()
+        if donate_weights:
+            shard_weights.clear()
 
     if shards_count > 1:
         index_path = save_path / "model.safetensors.index.json"
         index_data["weight_map"] = dict(sorted(index_data["weight_map"].items()))
         try:
-            with open(index_path, "w") as f: json.dump(index_data, f, indent=4)
+            with open(index_path, "w") as f:
+                json.dump(index_data, f, indent=4)
             logging.info(f"Saved weight index file: {index_path}")
-        except Exception as e: logging.error(f"Error saving weight index file {index_path}: {e}")
+        except Exception as e:
+            logging.error(f"Error saving weight index file {index_path}: {e}")
 
     if donate_weights:
         weights.clear()
-        import gc; gc.collect()
+        import gc
+
+        gc.collect()
         logging.debug("Input weight dictionary cleared.")
 
 
@@ -823,10 +843,12 @@ def save_config(
 ) -> None:
     """Saves the model configuration dictionary to config.json."""
     config_path = Path(config_path)
-    config.pop("_name_or_path", None); config.pop("auto_map", None)
+    config.pop("_name_or_path", None)
+    config.pop("auto_map", None)
     config_sorted = dict(sorted(config.items()))
     try:
-        with open(config_path, "w") as f: json.dump(config_sorted, f, indent=4)
+        with open(config_path, "w") as f:
+            json.dump(config_sorted, f, indent=4)
         logging.info(f"Configuration saved to {config_path}")
     except Exception as e:
         logging.error(f"Error saving configuration to {config_path}: {e}")
@@ -840,18 +862,22 @@ def convert(
     dequantize: bool = False
 ) -> None:
     """Converts HF model to MLX, optionally processes, saves, and uploads."""
-    if quantize and dequantize: raise ValueError("Cannot set both quantize and dequantize.")
+    if quantize and dequantize:
+        raise ValueError("Cannot set both quantize and dequantize.")
 
     logging.info(f"Starting conversion for '{hf_path}'...")
-    mlx_path = Path(mlx_path); mlx_path.mkdir(parents=True, exist_ok=True)
+    mlx_path = Path(mlx_path)
+    mlx_path.mkdir(parents=True, exist_ok=True)
 
     logging.info("[1/5] Fetching config and tokenizer...")
     model_path = get_model_path(hf_path, revision=revision)
     config = load_config(model_path)
     tokenizer = load_tokenizer(model_path)
     try:
-        tokenizer.save_pretrained(mlx_path); logging.info(f"Tokenizer saved to {mlx_path}")
-    except Exception as e: raise RuntimeError("Could not save tokenizer") from e
+        tokenizer.save_pretrained(mlx_path)
+        logging.info(f"Tokenizer saved to {mlx_path}")
+    except Exception as e:
+        raise RuntimeError("Could not save tokenizer") from e
 
     logging.info("[2/5] Loading model architecture...")
     model = load_model(model_path, lazy=True)
@@ -859,49 +885,66 @@ def convert(
     weights = {}
     if dequantize:
         logging.info("[3/5] Dequantizing model...")
-        if "quantization" not in config: logging.warning(f"'{hf_path}' config lacks quantization info.")
+        if "quantization" not in config:
+            logging.warning(f"'{hf_path}' config lacks quantization info.")
         try:
-            model = load_model(model_path, lazy=False) # Need evaluated params
+            model = load_model(model_path, lazy=False)  # Need evaluated params
             model = dequantize_model(model)
             flat_params = cast(List[Tuple[str, mx.array]], tree_flatten(model.parameters()))
             weights = {k: v.astype(mx.float16) for k, v in flat_params}
             config.pop("quantization", None)
             logging.info("Dequantization complete (float16).")
-        except Exception as e: raise RuntimeError("Dequantization failed") from e
+        except Exception as e:
+            raise RuntimeError("Dequantization failed") from e
     elif quantize:
         logging.info("[3/5] Quantizing model...")
         try:
-            model = load_model(model_path, lazy=False) # Need evaluated params
+            model = load_model(model_path, lazy=False)  # Need evaluated params
             weights, config = quantize_model(model, config, q_group_size, q_bits)
             logging.info("Quantization complete.")
-        except Exception as e: raise # Error handled in quantize_model
+        except Exception:
+            raise  # Error handled in quantize_model
     else:
         logging.info(f"[3/5] Converting weights to {dtype}...")
-        try: target_dtype = getattr(mx, dtype)
-        except AttributeError: raise ValueError(f"Invalid dtype: {dtype}")
-        mx.eval(model.parameters()) # Ensure loaded
+        try:
+            target_dtype = getattr(mx, dtype)
+        except AttributeError as e:
+            raise ValueError(f"Invalid dtype: {dtype}") from e
+        mx.eval(model.parameters())  # Ensure loaded
         flat_params = cast(List[Tuple[str, mx.array]], tree_flatten(model.parameters()))
         weights = {k: v.astype(target_dtype) for k, v in flat_params}
         logging.info(f"Weights converted to {dtype}.")
 
-    del model; import gc; gc.collect(); logging.info("Model instance deleted.")
+    del model
+    import gc
+
+    gc.collect()
+    logging.info("Model instance deleted.")
 
     logging.info("[4/5] Saving MLX weights and config...")
     save_weights(mlx_path, weights, donate_weights=True)
     save_config(config, config_path=mlx_path / "config.json")
 
     try:
-        py_files = glob.glob(str(model_path / "*.py")); copied_files = []
+        py_files = glob.glob(str(model_path / "*.py"))
+        copied_files = []
         for file in py_files:
-            dest = mlx_path / Path(file).name; shutil.copy2(file, dest); copied_files.append(Path(file).name)
-        if copied_files: logging.info(f"Copied Python files: {copied_files}")
-    except Exception as e: logging.warning(f"Could not copy Python files: {e}")
+            dest = mlx_path / Path(file).name
+            shutil.copy2(file, dest)
+            copied_files.append(Path(file).name)
+        if copied_files:
+            logging.info(f"Copied Python files: {copied_files}")
+    except Exception as e:
+        logging.warning(f"Could not copy Python files: {e}")
 
     if upload_repo:
         logging.info(f"[5/5] Uploading to Hugging Face Hub: '{upload_repo}'...")
-        try: upload_to_hub(str(mlx_path), upload_repo, hf_path=hf_path)
-        except Exception as e: logging.warning(f"Upload failed: {e}. Local conversion complete.")
-    else: logging.info("[5/5] Skipping Hub upload.")
+        try:
+            upload_to_hub(str(mlx_path), upload_repo, hf_path=hf_path)
+        except Exception as e:
+            logging.warning(f"Upload failed: {e}. Local conversion complete.")
+    else:
+        logging.info("[5/5] Skipping Hub upload.")
 
     logging.info(f"----- Conversion complete: {mlx_path} -----")
 
