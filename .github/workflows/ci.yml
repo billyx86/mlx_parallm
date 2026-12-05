@@ -9,6 +9,27 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    # Source-level lint and format checks do not require MLX, so they run on
+    # Ubuntu with pinned tool versions for reproducible results.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lint tools
+        run: pip install ruff==0.17.6 black==26.10.1
+
+      - name: Run ruff
+        run: python -m ruff check .
+
+      - name: Run black
+        run: python -m black --check .
+
   test:
     runs-on: macos-latest
     timeout-minutes: 30
