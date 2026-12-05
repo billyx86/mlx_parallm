@@ -34,7 +34,6 @@ def _col(k, batch, head, slot):
 
 def test_reset_clears_state_and_cache_is_reusable():
     """reset() clears keys/values/offset and the cache works again after."""
-    import mlx.core as mx
     from mlx_parallm.models.base import BatchedKVCache
 
     cache = BatchedKVCache(head_dim=4, n_kv_heads=1, batch_size=1, step=4)
@@ -62,7 +61,6 @@ def test_reset_clears_state_and_cache_is_reusable():
 def test_step_size_controls_allocation_granularity():
     """A smaller ``step`` yields a smaller (step-multiple) internal buffer,
     while the returned data is still trimmed to the real sequence length."""
-    import mlx.core as mx
     from mlx_parallm.models.base import BatchedKVCache
 
     cache = BatchedKVCache(head_dim=2, n_kv_heads=1, batch_size=1, step=2)
@@ -82,7 +80,6 @@ def test_memory_growth_over_long_sequence():
     """Repeated updates across multiple reallocations grow the cache; the
     returned tensor equals the concatenation of every input in order, and
     each position holds the value of the update that wrote it."""
-    import mlx.core as mx
     from mlx_parallm.models.base import BatchedKVCache
 
     cache = BatchedKVCache(head_dim=2, n_kv_heads=1, batch_size=1, step=2)
@@ -154,5 +151,5 @@ def test_invalid_head_dim_mismatch_raises():
     # not broadcast-compatible, so the store is a genuine shape error.
     k = mx.zeros((1, 1, 3, 2), dtype=mx.float32)
     v = mx.zeros((1, 1, 3, 2), dtype=mx.float32)
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError):
         cache.update_and_fetch(k, v)

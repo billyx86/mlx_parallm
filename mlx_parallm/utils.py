@@ -20,31 +20,43 @@ from transformers import PreTrainedTokenizer
 
 # mlx_lm
 from mlx_lm.tokenizer_utils import TokenizerWrapper
+
 # `load_tokenizer` (the high-level loader that returns a TokenizerWrapper)
 # was moved out of mlx_lm.tokenizer_utils in mlx-lm >= 0.2x; it now lives in
 # mlx_lm.utils. Importing it from tokenizer_utils is an ImportError on
 # current mlx-lm (CI caught this on the revamp branch).
 from mlx_lm.utils import load_tokenizer
+
 try:
     from mlx_lm.lora import apply_lora_layers  # type: ignore[attr-defined]
 except ImportError:
-    logging.warning("Could not import 'apply_lora_layers' from 'mlx_lm.lora'. LoRA adapter loading might fail.")
+    logging.warning(
+        "Could not import 'apply_lora_layers' from 'mlx_lm.lora'. LoRA adapter loading might fail."
+    )
+
     def apply_lora_layers(model: nn.Module, adapter_path: str) -> nn.Module:
-        raise NotImplementedError("LoRA adapter application function not found in installed mlx_lm version.")
+        raise NotImplementedError(
+            "LoRA adapter application function not found in installed mlx_lm version."
+        )
+
 
 try:
     from mlx_lm.tuner.utils import dequantize as dequantize_model  # type: ignore[attr-defined]
 except ImportError:
-    logging.warning("Could not import 'dequantize' from 'mlx_lm.tuner.utils'. The --dequantize conversion option will be unavailable.")
+    logging.warning(
+        "Could not import 'dequantize' from 'mlx_lm.tuner.utils'. The --dequantize conversion option will be unavailable."
+    )
+
     def dequantize_model(model: nn.Module) -> nn.Module:
         raise NotImplementedError("Dequantization helper not found in installed mlx_lm version.")
+
 
 # Local imports
 from mlx_parallm.sample_utils import top_p_sampling
 from mlx_parallm.models.base import BaseModelArgs, BatchedKVCache
 
 # Configure basic logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
 # Constants
 MODEL_REMAPPING = {
@@ -56,6 +68,7 @@ MAX_FILE_SIZE_GB = 5
 
 class ModelNotFoundError(Exception):
     """Custom exception for when a model is not found."""
+
     def __init__(self, message: str) -> None:
         self.message = message
         super().__init__(self.message)
@@ -74,7 +87,7 @@ def _get_classes(config: Dict[str, Any]) -> Tuple[Type[nn.Module], Type[BaseMode
         model_class = getattr(arch, "Model", None)
         model_args_class = getattr(arch, "ModelArgs", None)
         if model_class is None or model_args_class is None:
-             raise AttributeError(f"Module {module_name} does not contain Model or ModelArgs class.")
+            raise AttributeError(f"Module {module_name} does not contain Model or ModelArgs class.")
     except ImportError:
         msg = f"Model type '{model_type}' not supported or module '{module_name}' not found."
         logging.error(msg)
@@ -85,7 +98,7 @@ def _get_classes(config: Dict[str, Any]) -> Tuple[Type[nn.Module], Type[BaseMode
         raise ValueError(msg) from e
 
     if not issubclass(model_args_class, BaseModelArgs):
-         logging.warning(f"ModelArgs class in {module_name} does not inherit from BaseModelArgs.")
+        logging.warning(f"ModelArgs class in {module_name} does not inherit from BaseModelArgs.")
 
     return model_class, model_args_class
 
@@ -94,7 +107,9 @@ def get_model_path(path_or_hf_repo: str, revision: Optional[str] = None) -> Path
     """Ensures the model is available locally, downloading if necessary."""
     model_path = Path(path_or_hf_repo)
     if not model_path.exists():
-        logging.info(f"Local path '{model_path}' not found. Attempting download from Hugging Face Hub: '{path_or_hf_repo}'")
+        logging.info(
+            f"Local path '{model_path}' not found. Attempting download from Hugging Face Hub: '{path_or_hf_repo}'"
+        )
         try:
             # `local_dir_use_symlinks` was removed from hf-hub >= 1.0; the
             # pinned >=0.20 runtime line still accepts it, so type-ignore.
@@ -102,9 +117,15 @@ def get_model_path(path_or_hf_repo: str, revision: Optional[str] = None) -> Path
                 repo_id=path_or_hf_repo,
                 revision=revision,
                 allow_patterns=[
-                    "*.json", "*.safetensors", "*.py", "tokenizer.model",
-                    "*.tiktoken", "*.txt", "tokenizer_config.json",
-                    "vocab.*", "merges.txt",
+                    "*.json",
+                    "*.safetensors",
+                    "*.py",
+                    "tokenizer.model",
+                    "*.tiktoken",
+                    "*.txt",
+                    "tokenizer_config.json",
+                    "vocab.*",
+                    "merges.txt",
                 ],
                 local_dir_use_symlinks=False,
             )
@@ -116,11 +137,11 @@ def get_model_path(path_or_hf_repo: str, revision: Optional[str] = None) -> Path
                 "1. Check spelling.\n2. Ensure repo exists.\n3. Check authentication for private repos."
             ) from None
         except Exception as e:
-             logging.error(f"An unexpected error occurred during download: {e}")
-             raise RuntimeError(f"Failed to download model '{path_or_hf_repo}'") from e
+            logging.error(f"An unexpected error occurred during download: {e}")
+            raise RuntimeError(f"Failed to download model '{path_or_hf_repo}'") from e
 
     if not model_path.is_dir():
-         raise ModelNotFoundError(f"Path '{model_path}' exists but is not a directory.")
+        raise ModelNotFoundError(f"Path '{model_path}' exists but is not a directory.")
 
     return model_path
 
@@ -145,11 +166,7 @@ def apply_repetition_penalty(
     # count is tiny, so this sync is negligible next to the matmul.
     vocab_size = logits.shape[-1]
     unique_ids = sorted(
-        {
-            int(t)
-            for t in cast(List[int], generated_tokens.tolist())
-            if 0 <= t < vocab_size
-        }
+        {int(t) for t in cast(List[int], generated_tokens.tolist()) if 0 <= t < vocab_size}
     )
     if not unique_ids:
         return logits
@@ -199,31 +216,38 @@ def generate_step(
                 scaled_logits = logits / temp
                 tokens = mx.random.categorical(scaled_logits, axis=-1)
                 if tokens.ndim == 1:
-                   tokens = mx.expand_dims(tokens, axis=-1)
+                    tokens = mx.expand_dims(tokens, axis=-1)
 
         sampled_probs = mx.take_along_axis(softmax_probs, tokens, axis=-1)
         return tokens, sampled_probs
 
     # Initialize KV cache
     if hasattr(model, "n_kv_heads"):
-        kv_heads = ([model.n_kv_heads] * len(model.layers)
-                    if isinstance(model.n_kv_heads, int) else model.n_kv_heads)
+        kv_heads = (
+            [model.n_kv_heads] * len(model.layers)
+            if isinstance(model.n_kv_heads, int)
+            else model.n_kv_heads
+        )
     elif hasattr(model, "args") and hasattr(model.args, "num_key_value_heads"):
-         kv_heads = [model.args.num_key_value_heads] * len(model.layers)
+        kv_heads = [model.args.num_key_value_heads] * len(model.layers)
     else:
-         logging.warning("Cannot determine n_kv_heads, assuming num_attention_heads.")
-         if hasattr(model, "args") and hasattr(model.args, "num_attention_heads"):
-              kv_heads = [model.args.num_attention_heads] * len(model.layers)
-         else:
-              raise AttributeError("Model lacks required 'n_kv_heads' or 'num_attention_heads'.")
+        logging.warning("Cannot determine n_kv_heads, assuming num_attention_heads.")
+        if hasattr(model, "args") and hasattr(model.args, "num_attention_heads"):
+            kv_heads = [model.args.num_attention_heads] * len(model.layers)
+        else:
+            raise AttributeError("Model lacks required 'n_kv_heads' or 'num_attention_heads'.")
 
     if not hasattr(model, "head_dim"):
-         if hasattr(model, "args") and hasattr(model.args, "head_dim"):
-             model_head_dim = model.args.head_dim
-         elif hasattr(model, "args") and hasattr(model.args, "hidden_size") and hasattr(model.args, "num_attention_heads"):
-             model_head_dim = model.args.hidden_size // model.args.num_attention_heads
-             logging.info(f"Calculated head_dim: {model_head_dim}")
-         else:
+        if hasattr(model, "args") and hasattr(model.args, "head_dim"):
+            model_head_dim = model.args.head_dim
+        elif (
+            hasattr(model, "args")
+            and hasattr(model.args, "hidden_size")
+            and hasattr(model.args, "num_attention_heads")
+        ):
+            model_head_dim = model.args.hidden_size // model.args.num_attention_heads
+            logging.info(f"Calculated head_dim: {model_head_dim}")
+        else:
             raise AttributeError("Model lacks required 'head_dim'.")
     else:
         model_head_dim = model.head_dim
@@ -238,9 +262,15 @@ def generate_step(
     if repetition_penalty is not None:
         for i in range(batch_size):
             context_size = len(generated_sequences[i])
-            start_index = max(0, context_size - repetition_context_size) if repetition_context_size is not None else 0
+            start_index = (
+                max(0, context_size - repetition_context_size)
+                if repetition_context_size is not None
+                else 0
+            )
             context_tokens = mx.array(generated_sequences[i][start_index:])
-            logits[i:i+1] = apply_repetition_penalty(logits[i:i+1], context_tokens, repetition_penalty)
+            logits[i : i + 1] = apply_repetition_penalty(
+                logits[i : i + 1], context_tokens, repetition_penalty
+            )
 
     y, p = sample(logits)
     for i in range(batch_size):
@@ -254,9 +284,15 @@ def generate_step(
         if repetition_penalty is not None:
             for i in range(batch_size):
                 context_size = len(generated_sequences[i])
-                start_index = max(0, context_size - repetition_context_size) if repetition_context_size is not None else 0
+                start_index = (
+                    max(0, context_size - repetition_context_size)
+                    if repetition_context_size is not None
+                    else 0
+                )
                 context_tokens = mx.array(generated_sequences[i][start_index:])
-                logits[i:i+1] = apply_repetition_penalty(logits[i:i+1], context_tokens, repetition_penalty)
+                logits[i : i + 1] = apply_repetition_penalty(
+                    logits[i : i + 1], context_tokens, repetition_penalty
+                )
 
         next_y, next_p = sample(logits)
         mx.async_eval(next_y, next_p)
@@ -270,7 +306,7 @@ def generate_step(
 
 def stream_generate(
     model: nn.Module,
-    tokenizer: TokenizerWrapper, # Expect TokenizerWrapper directly
+    tokenizer: TokenizerWrapper,  # Expect TokenizerWrapper directly
     prompt: str,
     max_tokens: int = 100,
     **kwargs: Any,
@@ -300,15 +336,17 @@ def stream_generate(
         # Calculate the new segment
         # Check if current_text starts with previous_text to handle potential decoding variations
         if current_text.startswith(previous_text):
-            segment = current_text[len(previous_text):]
+            segment = current_text[len(previous_text) :]
         else:
             # Fallback if decoding changed previous parts (less likely with skip_special_tokens=True)
-            segment = current_text # Or log a warning
-            logging.debug(f"Decoding changed previous text. Previous: '{previous_text}', Current: '{current_text}'")
+            segment = current_text  # Or log a warning
+            logging.debug(
+                f"Decoding changed previous text. Previous: '{previous_text}', Current: '{current_text}'"
+            )
 
-        previous_text = current_text # Update for next step
+        previous_text = current_text  # Update for next step
 
-        if segment: # Yield if non-empty
+        if segment:  # Yield if non-empty
             yield segment
 
     if token_count == 0 and max_tokens > 0:
@@ -317,7 +355,7 @@ def stream_generate(
 
 def batch_generate(
     model: nn.Module,
-    tokenizer: TokenizerWrapper, # Expect TokenizerWrapper directly
+    tokenizer: TokenizerWrapper,  # Expect TokenizerWrapper directly
     prompts: List[str],
     max_tokens: int = 100,
     verbose: bool = False,
@@ -354,7 +392,9 @@ def batch_generate(
         for i, p in enumerate(prompts):
             message = [{"role": "user", "content": p}]
             try:
-                formatted_p = tokenizer.apply_chat_template(message, add_generation_prompt=True, tokenize=False)
+                formatted_p = tokenizer.apply_chat_template(
+                    message, add_generation_prompt=True, tokenize=False
+                )
                 prompts_formatted.append(formatted_p)
             except Exception as e:
                 logging.warning(f"Failed chat template for prompt {i}: {e}. Using raw prompt.")
@@ -366,24 +406,29 @@ def batch_generate(
     # Configure tokenizer for left-padding
     underlying_tokenizer = tokenizer._tokenizer
     original_padding_side = underlying_tokenizer.padding_side
-    underlying_tokenizer.padding_side = 'left'
+    underlying_tokenizer.padding_side = "left"
     pad_token_id = tokenizer.pad_token_id or tokenizer.eos_token_id
     if tokenizer.pad_token_id is None:
-        if hasattr(underlying_tokenizer, 'pad_token') and underlying_tokenizer.pad_token is None:
+        if hasattr(underlying_tokenizer, "pad_token") and underlying_tokenizer.pad_token is None:
             underlying_tokenizer.pad_token = tokenizer.eos_token
-        if hasattr(underlying_tokenizer, 'pad_token_id') and underlying_tokenizer.pad_token_id is None:
+        if (
+            hasattr(underlying_tokenizer, "pad_token_id")
+            and underlying_tokenizer.pad_token_id is None
+        ):
             underlying_tokenizer.pad_token_id = pad_token_id
         logging.info(f"Using eos_token_id ({pad_token_id}) for padding.")
 
     # Tokenize batch
     try:
-        prompt_encoding = underlying_tokenizer(prompts_to_encode, padding='longest', return_tensors="np", truncation=False)
-        prompts_toks = mx.array(prompt_encoding['input_ids'])
+        prompt_encoding = underlying_tokenizer(
+            prompts_to_encode, padding="longest", return_tensors="np", truncation=False
+        )
+        prompts_toks = mx.array(prompt_encoding["input_ids"])
     except Exception as e:
         logging.error(f"Error during batch tokenization: {e}")
         underlying_tokenizer.padding_side = original_padding_side
         raise RuntimeError("Failed to tokenize prompts") from e
-    underlying_tokenizer.padding_side = original_padding_side # Restore
+    underlying_tokenizer.padding_side = original_padding_side  # Restore
 
     tic = time.perf_counter()
     prompt_time = 0.0
@@ -419,25 +464,25 @@ def batch_generate(
                         eos_reached[i] = True
                         # Decode final segment if needed (text since last yield)
                         current_text = tokenizer.decode(full_token_ids[i], skip_special_tokens=True)
-                        segment = current_text[len(previous_texts[i]):]
-                        previous_texts[i] = current_text # Update previous text even on EOS
+                        segment = current_text[len(previous_texts[i]) :]
+                        previous_texts[i] = current_text  # Update previous text even on EOS
                         if segment:
                             current_step_segments[i] = segment
                             if token_callback is not None:
                                 token_callback(segment, i)
                     else:
-                        full_token_ids[i].append(token_id) # Add new token ID
+                        full_token_ids[i].append(token_id)  # Add new token ID
                         # Decode full sequence and get new segment, skipping special tokens
                         current_text = tokenizer.decode(full_token_ids[i], skip_special_tokens=True)
 
                         # Calculate segment, checking prefix for safety
                         if current_text.startswith(previous_texts[i]):
-                             segment = current_text[len(previous_texts[i]):]
+                            segment = current_text[len(previous_texts[i]) :]
                         else:
-                             segment = current_text # Fallback
-                             logging.debug(f"Decoding changed previous text for batch item {i}.")
+                            segment = current_text  # Fallback
+                            logging.debug(f"Decoding changed previous text for batch item {i}.")
 
-                        previous_texts[i] = current_text # Update previous text
+                        previous_texts[i] = current_text  # Update previous text
                         if segment:
                             current_step_segments[i] = segment
                             if token_callback is not None:
@@ -449,9 +494,9 @@ def batch_generate(
                 logging.info(f"All sequences reached EOS after {step_count} steps.")
                 break
         except StopIteration:
-             logging.warning(f"Generation stopped unexpectedly after {step_count} steps.")
-             break
-    else: # max_tokens reached
+            logging.warning(f"Generation stopped unexpectedly after {step_count} steps.")
+            break
+    else:  # max_tokens reached
         logging.info(f"Generation stopped after reaching max_tokens ({max_tokens}).")
 
     gen_time = time.perf_counter() - tic
@@ -463,7 +508,7 @@ def batch_generate(
     # --- Verbose Output ---
     if verbose:
         total_prompt_tokens = prompts_toks.size
-        total_generated_tokens = sum(len(seq) for seq in full_token_ids) # More accurate count now
+        total_generated_tokens = sum(len(seq) for seq in full_token_ids)  # More accurate count now
         prompt_tps = total_prompt_tokens / prompt_time if prompt_time > 0 else 0
         gen_tps = total_generated_tokens / gen_time if gen_time > 0 else 0
 
@@ -474,7 +519,7 @@ def batch_generate(
         logging.info(f"Prompt processing time: {prompt_time:.3f} s")
         logging.info(f"Generation time: {gen_time:.3f} s")
         logging.info(f"Prompt TPS: {prompt_tps:.2f} tokens/sec")
-        logging.info(f"Generation TPS: {gen_tps:.2f} tokens/sec") # Now based on actual token count
+        logging.info(f"Generation TPS: {gen_tps:.2f} tokens/sec")  # Now based on actual token count
         logging.info(f"Total generated tokens: {total_generated_tokens}")
         logging.info("-" * 10)
 
@@ -518,19 +563,21 @@ def generate(
             segment_count += 1
             if verbose:
                 if formatter:
-                     formatter(token_segment, -1.0) # Placeholder prob
+                    formatter(token_segment, -1.0)  # Placeholder prob
                 else:
-                     print(token_segment, end="", flush=True)
+                    print(token_segment, end="", flush=True)
     except Exception as e:
-         logging.error(f"Error during generation stream: {e}")
+        logging.error(f"Error during generation stream: {e}")
 
     gen_time = time.perf_counter() - tic
     final_text = "".join(response_pieces)
 
     if verbose:
-        if formatter is None: print() # Newline
+        if formatter is None:
+            print()  # Newline
         print("\n" + "=" * 10)
-        if segment_count == 0: print("No tokens generated.")
+        if segment_count == 0:
+            print("No tokens generated.")
         else:
             gen_tps = segment_count / gen_time if gen_time > 0 else 0
             print(f"Generation time: {gen_time:.3f} s")
@@ -556,23 +603,28 @@ def load_config(model_path: Path) -> Dict[str, Any]:
 def load_model(
     model_path: Path,
     lazy: bool = False,
-    model_config_overrides: Dict[str, Any] = {},
+    model_config_overrides: Optional[Dict[str, Any]] = None,
 ) -> nn.Module:
     """Load and initialize the MLX model from a local path."""
+    if model_config_overrides is None:
+        model_config_overrides = {}
     config = load_config(model_path)
     config.update(model_config_overrides)
 
     weight_files = glob.glob(str(model_path / "model*.safetensors"))
-    if not weight_files: weight_files = glob.glob(str(model_path / "weight*.safetensors"))
+    if not weight_files:
+        weight_files = glob.glob(str(model_path / "weight*.safetensors"))
     if not weight_files:
         single_model_file = model_path / "model.safetensors"
         single_weights_file = model_path / "weights.safetensors"
-        if single_model_file.is_file(): weight_files = [str(single_model_file)]
-        elif single_weights_file.is_file(): weight_files = [str(single_weights_file)]
+        if single_model_file.is_file():
+            weight_files = [str(single_model_file)]
+        elif single_weights_file.is_file():
+            weight_files = [str(single_weights_file)]
         else:
             index_file = model_path / "model.safetensors.index.json"
             if index_file.is_file():
-                 logging.warning(f"Index file found ({index_file}), but no shards detected.")
+                logging.warning(f"Index file found ({index_file}), but no shards detected.")
             raise FileNotFoundError(f"No weight files (*.safetensors) found in {model_path}")
 
     logging.info(f"Loading weights from: {weight_files}")
@@ -581,8 +633,8 @@ def load_model(
         try:
             weights.update(cast(Dict[str, mx.array], mx.load(wf_path)))
         except Exception as e:
-             logging.error(f"Error loading weights from {wf_path}: {e}")
-             raise RuntimeError(f"Failed to load weights from {wf_path}") from e
+            logging.error(f"Error loading weights from {wf_path}: {e}")
+            raise RuntimeError(f"Failed to load weights from {wf_path}") from e
 
     model_class, model_args_class = _get_classes(config=config)
 
@@ -594,16 +646,19 @@ def load_model(
         logging.error(f"Error initializing model {model_class.__name__}: {e}")
         raise ValueError("Failed to initialize model from config") from e
 
-    if hasattr(model, "sanitize"): weights = model.sanitize(weights)
+    if hasattr(model, "sanitize"):
+        weights = model.sanitize(weights)
 
     if (quantization := config.get("quantization", None)) is not None:
         logging.info(f"Applying quantization config: {quantization}")
+
         def class_predicate(p: str, m: nn.Module) -> bool:
             return hasattr(m, "to_quantized") and f"{p}.scales" in weights
+
         try:
             nn.quantize(model, class_predicate=class_predicate, **quantization)
         except Exception as e:
-             logging.error(f"Failed during quantization: {e}")
+            logging.error(f"Failed during quantization: {e}")
 
     try:
         model.load_weights(list(weights.items()))
@@ -625,7 +680,7 @@ def load_model(
 
 def load(
     path_or_hf_repo: str,
-    model_config_overrides: Dict[str, Any] = {},
+    model_config_overrides: Optional[Dict[str, Any]] = None,
     adapter_path: Optional[str] = None,
     lazy: bool = False,
 ) -> Tuple[nn.Module, TokenizerWrapper]:
@@ -639,33 +694,34 @@ def load(
     if adapter_path is not None:
         adapter_file = Path(adapter_path)
         if not adapter_file.is_file():
-             raise FileNotFoundError(f"LoRA adapter file not found: {adapter_path}")
+            raise FileNotFoundError(f"LoRA adapter file not found: {adapter_path}")
         logging.info(f"Applying LoRA adapters from: {adapter_path}")
         try:
             model = apply_lora_layers(model, str(adapter_file))
             model.eval()
             if not lazy:
-                 logging.info("Evaluating parameters after applying LoRA...")
-                 mx.eval(model.parameters())
-                 logging.info("Parameters evaluated.")
+                logging.info("Evaluating parameters after applying LoRA...")
+                mx.eval(model.parameters())
+                logging.info("Parameters evaluated.")
         except NotImplementedError as e:
-             logging.error(f"LoRA adapter application failed: {e}")
-             raise ValueError("LoRA function not available in installed mlx_lm.") from e
+            logging.error(f"LoRA adapter application failed: {e}")
+            raise ValueError("LoRA function not available in installed mlx_lm.") from e
         except Exception as e:
-             logging.error(f"Failed to apply LoRA adapters: {e}")
-             raise ValueError(f"Failed to apply LoRA adapters from {adapter_path}") from e
+            logging.error(f"Failed to apply LoRA adapters: {e}")
+            raise ValueError(f"Failed to apply LoRA adapters from {adapter_path}") from e
 
     try:
-        tokenizer = load_tokenizer(model_path) # Load wrapper
+        tokenizer = load_tokenizer(model_path)  # Load wrapper
     except Exception as e:
-         logging.error(f"Failed to load tokenizer from {model_path}: {e}")
-         raise ValueError(f"Failed to load tokenizer from {model_path}") from e
+        logging.error(f"Failed to load tokenizer from {model_path}: {e}")
+        raise ValueError(f"Failed to load tokenizer from {model_path}") from e
 
     logging.info("Model and tokenizer loaded successfully.")
     return model, tokenizer
 
 
 # --- Utility functions for saving/uploading ---
+
 
 def fetch_from_hub(
     model_path: Path, lazy: bool = False
@@ -679,7 +735,9 @@ def fetch_from_hub(
     return model, config, tokenizer
 
 
-def make_shards(weights: Dict[str, mx.array], max_file_size_gb: int = MAX_FILE_SIZE_GB) -> List[Dict[str, mx.array]]:
+def make_shards(
+    weights: Dict[str, mx.array], max_file_size_gb: int = MAX_FILE_SIZE_GB
+) -> List[Dict[str, mx.array]]:
     """Splits model weights into shards based on size."""
     max_bytes = max_file_size_gb << 30
     shards: List[Dict[str, mx.array]] = []
@@ -692,14 +750,15 @@ def make_shards(weights: Dict[str, mx.array], max_file_size_gb: int = MAX_FILE_S
             current_shard, current_size = {}, 0
         current_shard[k] = v
         current_size += v_size
-    if current_shard: shards.append(current_shard)
-    if len(shards) > 1: logging.info(f"Split weights into {len(shards)} shards.")
+    if current_shard:
+        shards.append(current_shard)
+    if len(shards) > 1:
+        logging.info(f"Split weights into {len(shards)} shards.")
     return shards
 
 
 def upload_to_hub(path: str, upload_repo: str, hf_path: Optional[str] = None) -> None:
     """Uploads model files from local path to Hugging Face Hub."""
-    import os
     from huggingface_hub import ModelCard, logging as hf_logging
 
     local_path = Path(path)
@@ -708,22 +767,25 @@ def upload_to_hub(path: str, upload_repo: str, hf_path: Optional[str] = None) ->
 
     readme_path = local_path / "README.md"
     if hf_path and not readme_path.exists():
-         logging.info("Generating basic README.md for Hub.")
-         try: card = ModelCard.load(hf_path)
-         except Exception:
-             logging.warning(f"Could not load card from '{hf_path}'. Creating generic card.")
-             # card_data is typed as ModelCardData in hf-hub stubs; a plain
-             # dict is accepted at runtime.
-             card = ModelCard.from_template(
-                 card_data={"library_name": "mlx", "tags": ["mlx"]},  # type: ignore[arg-type]
-                 model_id=upload_repo,
-             )
-         card.data.tags = list(set((card.data.tags or []) + ["mlx"]))
+        logging.info("Generating basic README.md for Hub.")
+        try:
+            card = ModelCard.load(hf_path)
+        except Exception:
+            logging.warning(f"Could not load card from '{hf_path}'. Creating generic card.")
+            # card_data is typed as ModelCardData in hf-hub stubs; a plain
+            # dict is accepted at runtime.
+            card = ModelCard.from_template(
+                card_data={"library_name": "mlx", "tags": ["mlx"]},  # type: ignore[arg-type]
+                model_id=upload_repo,
+            )
+        card.data.tags = list(set((card.data.tags or []) + ["mlx"]))
 
-         try: from mlx_lm import __version__ as mlx_lm_version
-         except ImportError: mlx_lm_version = "[unknown]"
+        try:
+            from mlx_lm import __version__ as mlx_lm_version
+        except ImportError:
+            mlx_lm_version = "[unknown]"
 
-         card_content = dedent(f"""
+        card_content = dedent(f"""
              ---
              library_name: mlx
              tags: [- mlx]
@@ -738,9 +800,11 @@ def upload_to_hub(path: str, upload_repo: str, hf_path: Optional[str] = None) ->
              model, tokenizer = load("{upload_repo}")
              response = generate(model, tokenizer, prompt="hello", verbose=True)
              ```""")
-         card.text = card_content + ("\n" + card.text if hasattr(card, 'text') and card.text else "")
-         try: card.save(readme_path)
-         except Exception as e: logging.warning(f"Could not save generated README.md: {e}")
+        card.text = card_content + ("\n" + card.text if hasattr(card, "text") and card.text else "")
+        try:
+            card.save(readme_path)
+        except Exception as e:
+            logging.warning(f"Could not save generated README.md: {e}")
 
     hf_logging.set_verbosity_info()
     api = HfApi()
@@ -751,10 +815,16 @@ def upload_to_hub(path: str, upload_repo: str, hf_path: Optional[str] = None) ->
         # multi_commits* keywords were dropped in hf-hub >= 1.0; still
         # accepted (and desirable) on the pinned >=0.20 runtime line.
         api.upload_folder(  # type: ignore[call-overload]
-            folder_path=str(local_path), repo_id=upload_repo, repo_type="model",
-            commit_message="Upload MLX model", multi_commits=True, multi_commits_verbose=True,
+            folder_path=str(local_path),
+            repo_id=upload_repo,
+            repo_type="model",
+            commit_message="Upload MLX model",
+            multi_commits=True,
+            multi_commits_verbose=True,
         )
-        logging.info(f"Upload complete: [https://huggingface.co/](https://huggingface.co/){upload_repo}")
+        logging.info(
+            f"Upload complete: [https://huggingface.co/](https://huggingface.co/){upload_repo}"
+        )
     except Exception as e:
         logging.error(f"Failed to upload to Hub repository '{upload_repo}': {e}")
         raise RuntimeError("Hub upload failed") from e
@@ -781,23 +851,29 @@ def save_weights(
         shard_path = save_path / shard_name
         try:
             mx.save_safetensors(str(shard_path), shard_weights, metadata={"format": "mlx"})
-            for w_name in shard_weights: index_data["weight_map"][w_name] = shard_name
+            for w_name in shard_weights:
+                index_data["weight_map"][w_name] = shard_name
         except Exception as e:
             logging.error(f"Error saving shard {shard_name}: {e}")
             raise RuntimeError(f"Failed to save shard {shard_name}") from e
-        if donate_weights: shard_weights.clear()
+        if donate_weights:
+            shard_weights.clear()
 
     if shards_count > 1:
         index_path = save_path / "model.safetensors.index.json"
         index_data["weight_map"] = dict(sorted(index_data["weight_map"].items()))
         try:
-            with open(index_path, "w") as f: json.dump(index_data, f, indent=4)
+            with open(index_path, "w") as f:
+                json.dump(index_data, f, indent=4)
             logging.info(f"Saved weight index file: {index_path}")
-        except Exception as e: logging.error(f"Error saving weight index file {index_path}: {e}")
+        except Exception as e:
+            logging.error(f"Error saving weight index file {index_path}: {e}")
 
     if donate_weights:
         weights.clear()
-        import gc; gc.collect()
+        import gc
+
+        gc.collect()
         logging.debug("Input weight dictionary cleared.")
 
 
@@ -818,15 +894,15 @@ def quantize_model(
         raise ValueError("Model quantization failed") from e
 
 
-def save_config(
-    config: Dict[str, Any], config_path: Union[str, Path]
-) -> None:
+def save_config(config: Dict[str, Any], config_path: Union[str, Path]) -> None:
     """Saves the model configuration dictionary to config.json."""
     config_path = Path(config_path)
-    config.pop("_name_or_path", None); config.pop("auto_map", None)
+    config.pop("_name_or_path", None)
+    config.pop("auto_map", None)
     config_sorted = dict(sorted(config.items()))
     try:
-        with open(config_path, "w") as f: json.dump(config_sorted, f, indent=4)
+        with open(config_path, "w") as f:
+            json.dump(config_sorted, f, indent=4)
         logging.info(f"Configuration saved to {config_path}")
     except Exception as e:
         logging.error(f"Error saving configuration to {config_path}: {e}")
@@ -834,24 +910,33 @@ def save_config(
 
 
 def convert(
-    hf_path: str, mlx_path: Union[str, Path] = "mlx_model", quantize: bool = False,
-    q_group_size: int = 64, q_bits: int = 4, dtype: str = "float16",
-    upload_repo: Optional[str] = None, revision: Optional[str] = None,
-    dequantize: bool = False
+    hf_path: str,
+    mlx_path: Union[str, Path] = "mlx_model",
+    quantize: bool = False,
+    q_group_size: int = 64,
+    q_bits: int = 4,
+    dtype: str = "float16",
+    upload_repo: Optional[str] = None,
+    revision: Optional[str] = None,
+    dequantize: bool = False,
 ) -> None:
     """Converts HF model to MLX, optionally processes, saves, and uploads."""
-    if quantize and dequantize: raise ValueError("Cannot set both quantize and dequantize.")
+    if quantize and dequantize:
+        raise ValueError("Cannot set both quantize and dequantize.")
 
     logging.info(f"Starting conversion for '{hf_path}'...")
-    mlx_path = Path(mlx_path); mlx_path.mkdir(parents=True, exist_ok=True)
+    mlx_path = Path(mlx_path)
+    mlx_path.mkdir(parents=True, exist_ok=True)
 
     logging.info("[1/5] Fetching config and tokenizer...")
     model_path = get_model_path(hf_path, revision=revision)
     config = load_config(model_path)
     tokenizer = load_tokenizer(model_path)
     try:
-        tokenizer.save_pretrained(mlx_path); logging.info(f"Tokenizer saved to {mlx_path}")
-    except Exception as e: raise RuntimeError("Could not save tokenizer") from e
+        tokenizer.save_pretrained(mlx_path)
+        logging.info(f"Tokenizer saved to {mlx_path}")
+    except Exception as e:
+        raise RuntimeError("Could not save tokenizer") from e
 
     logging.info("[2/5] Loading model architecture...")
     model = load_model(model_path, lazy=True)
@@ -859,49 +944,65 @@ def convert(
     weights = {}
     if dequantize:
         logging.info("[3/5] Dequantizing model...")
-        if "quantization" not in config: logging.warning(f"'{hf_path}' config lacks quantization info.")
+        if "quantization" not in config:
+            logging.warning(f"'{hf_path}' config lacks quantization info.")
         try:
-            model = load_model(model_path, lazy=False) # Need evaluated params
+            model = load_model(model_path, lazy=False)  # Need evaluated params
             model = dequantize_model(model)
             flat_params = cast(List[Tuple[str, mx.array]], tree_flatten(model.parameters()))
             weights = {k: v.astype(mx.float16) for k, v in flat_params}
             config.pop("quantization", None)
             logging.info("Dequantization complete (float16).")
-        except Exception as e: raise RuntimeError("Dequantization failed") from e
+        except Exception as e:
+            raise RuntimeError("Dequantization failed") from e
     elif quantize:
         logging.info("[3/5] Quantizing model...")
         try:
-            model = load_model(model_path, lazy=False) # Need evaluated params
+            model = load_model(model_path, lazy=False)  # Need evaluated params
             weights, config = quantize_model(model, config, q_group_size, q_bits)
             logging.info("Quantization complete.")
-        except Exception as e: raise # Error handled in quantize_model
+        except Exception:
+            raise  # Error handled in quantize_model
     else:
         logging.info(f"[3/5] Converting weights to {dtype}...")
-        try: target_dtype = getattr(mx, dtype)
-        except AttributeError: raise ValueError(f"Invalid dtype: {dtype}")
-        mx.eval(model.parameters()) # Ensure loaded
+        try:
+            target_dtype = getattr(mx, dtype)
+        except AttributeError as e:
+            raise ValueError(f"Invalid dtype: {dtype}") from e
+        mx.eval(model.parameters())  # Ensure loaded
         flat_params = cast(List[Tuple[str, mx.array]], tree_flatten(model.parameters()))
         weights = {k: v.astype(target_dtype) for k, v in flat_params}
         logging.info(f"Weights converted to {dtype}.")
 
-    del model; import gc; gc.collect(); logging.info("Model instance deleted.")
+    del model
+    import gc
+
+    gc.collect()
+    logging.info("Model instance deleted.")
 
     logging.info("[4/5] Saving MLX weights and config...")
     save_weights(mlx_path, weights, donate_weights=True)
     save_config(config, config_path=mlx_path / "config.json")
 
     try:
-        py_files = glob.glob(str(model_path / "*.py")); copied_files = []
+        py_files = glob.glob(str(model_path / "*.py"))
+        copied_files = []
         for file in py_files:
-            dest = mlx_path / Path(file).name; shutil.copy2(file, dest); copied_files.append(Path(file).name)
-        if copied_files: logging.info(f"Copied Python files: {copied_files}")
-    except Exception as e: logging.warning(f"Could not copy Python files: {e}")
+            dest = mlx_path / Path(file).name
+            shutil.copy2(file, dest)
+            copied_files.append(Path(file).name)
+        if copied_files:
+            logging.info(f"Copied Python files: {copied_files}")
+    except Exception as e:
+        logging.warning(f"Could not copy Python files: {e}")
 
     if upload_repo:
         logging.info(f"[5/5] Uploading to Hugging Face Hub: '{upload_repo}'...")
-        try: upload_to_hub(str(mlx_path), upload_repo, hf_path=hf_path)
-        except Exception as e: logging.warning(f"Upload failed: {e}. Local conversion complete.")
-    else: logging.info("[5/5] Skipping Hub upload.")
+        try:
+            upload_to_hub(str(mlx_path), upload_repo, hf_path=hf_path)
+        except Exception as e:
+            logging.warning(f"Upload failed: {e}. Local conversion complete.")
+    else:
+        logging.info("[5/5] Skipping Hub upload.")
 
     logging.info(f"----- Conversion complete: {mlx_path} -----")
-

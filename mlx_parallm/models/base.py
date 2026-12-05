@@ -43,9 +43,7 @@ class BatchedKVCache:
         self.values = None
         self.offset = 0
 
-    def update_and_fetch(
-        self, keys: mx.array, values: mx.array
-    ) -> Tuple[mx.array, mx.array]:
+    def update_and_fetch(self, keys: mx.array, values: mx.array) -> Tuple[mx.array, mx.array]:
         prev = self.offset
         seq_len = keys.shape[2]
 
@@ -79,10 +77,4 @@ class BatchedKVCache:
 class BaseModelArgs:
     @classmethod
     def from_dict(cls: Type[_T], params: Dict[str, Any]) -> _T:
-        return cls(
-            **{
-                k: v
-                for k, v in params.items()
-                if k in inspect.signature(cls).parameters
-            }
-        )
+        return cls(**{k: v for k, v in params.items() if k in inspect.signature(cls).parameters})

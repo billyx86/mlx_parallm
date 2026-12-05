@@ -1,4 +1,3 @@
-import inspect
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Union, cast
 
@@ -7,6 +6,7 @@ import mlx.nn as nn
 
 from .base import BaseModelArgs, BatchedKVCache
 from .su_rope import SuScaledRotaryEmbedding
+
 
 @dataclass
 class ModelArgs(BaseModelArgs):
@@ -69,12 +69,8 @@ class Attention(nn.Module):
                 scale=rope_scale,
                 max_position_embeddings=args.max_position_embeddings,
                 original_max_position_embeddings=args.original_max_position_embeddings,
-                short_factor=cast(
-                    Union[float, List[float]], args.rope_scaling["short_factor"]
-                ),
-                long_factor=cast(
-                    Union[float, List[float]], args.rope_scaling["long_factor"]
-                ),
+                short_factor=cast(Union[float, List[float]], args.rope_scaling["short_factor"]),
+                long_factor=cast(Union[float, List[float]], args.rope_scaling["long_factor"]),
             )
         else:
             if args.rope_scaling and args.rope_scaling["type"] == "linear":
@@ -141,9 +137,7 @@ class TransformerBlock(nn.Module):
         self.self_attn = Attention(args)
         self.mlp = MLP(args.hidden_size, args.intermediate_size)
         self.input_layernorm = nn.RMSNorm(args.hidden_size, eps=args.rms_norm_eps)
-        self.post_attention_layernorm = nn.RMSNorm(
-            args.hidden_size, eps=args.rms_norm_eps
-        )
+        self.post_attention_layernorm = nn.RMSNorm(args.hidden_size, eps=args.rms_norm_eps)
         self.args = args
 
     def __call__(
@@ -167,9 +161,7 @@ class Phi3Model(nn.Module):
         self.num_hidden_layers = args.num_hidden_layers
         assert self.vocab_size > 0
         self.embed_tokens = nn.Embedding(args.vocab_size, args.hidden_size)
-        self.layers = [
-            TransformerBlock(args=args) for _ in range(args.num_hidden_layers)
-        ]
+        self.layers = [TransformerBlock(args=args) for _ in range(args.num_hidden_layers)]
         self.norm = nn.RMSNorm(args.hidden_size, eps=args.rms_norm_eps)
 
     def __call__(

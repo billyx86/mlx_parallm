@@ -6,6 +6,7 @@ import mlx.nn as nn
 
 from .base import BaseModelArgs, BatchedKVCache
 
+
 @dataclass
 class ModelArgs(BaseModelArgs):
     model_type: str
@@ -130,9 +131,7 @@ class GemmaModel(nn.Module):
         self.num_hidden_layers = args.num_hidden_layers
         assert self.vocab_size > 0
         self.embed_tokens = nn.Embedding(args.vocab_size, args.hidden_size)
-        self.layers = [
-            TransformerBlock(args=args) for _ in range(args.num_hidden_layers)
-        ]
+        self.layers = [TransformerBlock(args=args) for _ in range(args.num_hidden_layers)]
         self.norm = RMSNorm(args.hidden_size, eps=args.rms_norm_eps)
 
     def __call__(
