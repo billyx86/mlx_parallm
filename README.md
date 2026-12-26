@@ -133,7 +133,7 @@ pip install -e ".[dev]"
 pytest tests/
 ```
 
-Linux is a supported test platform via the MLX CPU backend (`pip install -r requirements-ci.txt`, then `python -m pytest`). CI runs both macOS (Metal) and Linux CPU test jobs; Metal remains the primary target for inference.
+Linux is a supported test platform via the MLX CPU backend (`pip install -r requirements-ci.txt`, then `python -m pytest`). CI runs macOS (Metal) and Linux CPU test jobs — including an exact-floor dependency test job and an sdist/wheel build-and-install gate; Metal remains the primary target for inference.
 
 ## License
 
