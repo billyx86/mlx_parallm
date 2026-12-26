@@ -112,6 +112,49 @@ jobs:
       - name: Run unit tests
         run: python -m pytest -v
 
+  dist-gate:
+    # Build the sdist and wheel, install the wheel non-editable into a clean
+    # virtualenv, and run the test suite against the installed distribution
+    # rather than the source checkout (issue #25).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip
+          pip install build
+          python -m build
+          ls -la dist/
+          test -f dist/*.tar.gz
+          test -f dist/*.whl
+
+      - name: Install built wheel into clean venv
+        run: |
+          python -m venv "$RUNNER_TEMP/dist-venv"
+          "$RUNNER_TEMP/dist-venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/dist-venv/bin/pip" install dist/*.whl pytest
+          MLX_VERSION="$("$RUNNER_TEMP/dist-venv/bin/python" -c "import importlib.metadata as md; print(md.version('mlx'))")"
+          "$RUNNER_TEMP/dist-venv/bin/pip" install "mlx-cpu==${MLX_VERSION}"
+
+      - name: Verify wheel import and run unit tests
+        run: |
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/dist-venv/bin/python" -c "
+          import os, mlx_parallm
+          from mlx_parallm import BaseModelArgs, BatchedKVCache, batch_generate, generate, load, stream_generate
+          pkg_path = os.path.realpath(mlx_parallm.__file__)
+          venv_path = os.path.realpath(os.path.join(os.environ['RUNNER_TEMP'], 'dist-venv'))
+          assert pkg_path.startswith(venv_path + os.sep), f'Expected wheel import from {venv_path}, got {pkg_path}'
+          print('Imported mlx_parallm from wheel:', pkg_path)
+          "
+          "$RUNNER_TEMP/dist-venv/bin/pytest" -v --import-mode=importlib "$GITHUB_WORKSPACE/tests"
+
   typecheck:
     # mypy itself is pure Python, but it reads the ML stack's type info
     # (mlx, mlx-lm, transformers, hf-hub) from the installed packages, and
