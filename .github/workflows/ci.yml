@@ -67,6 +67,51 @@ jobs:
       - name: Run unit tests
         run: python -m pytest -v
 
+  test-floors:
+    # Exercise the exact minimum runtime dependency floors declared in
+    # pyproject.toml (issue #24; floors bumped in #22/#23). Neither the macOS
+    # job (resolves latest) nor test-linux (pins requirements-ci.txt) tests
+    # the declared minimums directly.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install exact floor dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install \
+            mlx==0.32.0 \
+            mlx-cpu==0.32.0 \
+            mlx-lm==0.32.0 \
+            huggingface-hub==2.7.0 \
+            transformers==5.27.0 \
+            pytest \
+            -e .
+
+      - name: Verify installed floor versions
+        run: |
+          python -c "
+          import importlib.metadata as md
+          expected = {
+              'mlx': '0.32.0',
+              'mlx-cpu': '0.32.0',
+              'mlx-lm': '0.32.0',
+              'huggingface-hub': '2.7.0',
+              'transformers': '5.27.0',
+          }
+          for pkg, want in expected.items():
+              got = md.version(pkg)
+              assert got == want, f'{pkg}: expected {want}, got {got}'
+          "
+
+      - name: Run unit tests
+        run: python -m pytest -v
+
   typecheck:
     # mypy itself is pure Python, but it reads the ML stack's type info
     # (mlx, mlx-lm, transformers, hf-hub) from the installed packages, and
